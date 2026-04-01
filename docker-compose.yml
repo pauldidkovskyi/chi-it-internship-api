@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: chi_intership_db
+    ports:
+      - "5432:5432"
+    volumes:
+      # зберігаємо дані бази на хості, щоб не втратити при рестарті контейнера
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # пінгуємо базу, щоб знати коли вона реально готова приймати конекти
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chi_intership_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        # чекаємо не просто запуску контейнера, а саме готовності бази (healthcheck)
+        condition: service_healthy
+    env_file:
+      - .env
+    # спочатку міграці, потім сідер, потім запуск сервера
+    command: sh -c "alembic upgrade head && python -m app.initial_data && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+volumes:
+  postgres_data:
